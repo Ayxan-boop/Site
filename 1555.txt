@@ -1,0 +1,226 @@
+const express = require("express");
+const fs = require("fs");
+const path = require("path");
+const app = express();
+const http = require("http").createServer(app);
+const io = require("socket.io")(http);
+
+app.use(express.static(path.join(__dirname, "public")));
+app.use(express.json());
+
+// Serve main page
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html", "index.html"));
+});
+
+// Serve chat.html
+app.get("/chat.html", (req, res) => {
+  res.sendFile(path.join(__dirname, "chat.html"));
+});
+
+// Serve chat_mobile.html
+app.get("/chat_mobile.html", (req, res) => {
+  res.sendFile(path.join(__dirname, "chat_mobile.html"));
+});
+
+const dbPath = path.join(__dirname, "db.json");
+if (!fs.existsSync(dbPath)) {
+  fs.writeFileSync(dbPath, JSON.stringify({ 
+    users: [], 
+    friendships: [], 
+    groups: [],
+    messages: []
+  }, null, 2));
+}
+
+function readDB() {
+  return JSON.parse(fs.readFileSync(dbPath));
+}
+
+function writeDB(data) {
+  fs.writeFileSync(dbPath, JSON.stringify(data, null, 2));
+}
+
+// User registration
+app.post("/register", (req, res) => {
+  const { username, password } = req.body;
+  const db = readDB();
+  if (db.users.find(u => u.username === username)) {
+    return res.json({ success: false, message: "Kullanıcı zaten var" });
+  }
+  db.users.push({ 
+    username, 
+    password, 
+    id: Date.now().toString(),
+    avatar: `https://ui-avatars.com/api/?name=${username}&background=667eea&color=fff`,
+    status: "online",
+    lastSeen: new Date().toISOString()
+  });
+  writeDB(db);
+  res.json({ success: true });
+});
+
+// User login
+app.post("/login", (req, res) => {
+  const { username, password } = req.body;
+  const db = readDB();
+  const user = db.users.find(u => u.username === username && u.password === password);
+  if (!user) return res.json({ success: false, message: "Bilgiler yanlış" });
+  res.json({ success: true, user: { id: user.id, username: user.username, avatar: user.avatar } });
+});
+
+// Get user friends
+app.get("/friends/:username", (req, res) => {
+  const { username } = req.params;
+  const db = readDB();
+  const user = db.users.find(u => u.username === username);
+  if (!user) return res.json({ success: false, message: "Kullanıcı bulunamadı" });
+  
+  const friendships = db.friendships.filter(f => f.user1 === username || f.user2 === username);
+  const friends = friendships.map(f => {
+    const friendUsername = f.user1 === username ? f.user2 : f.user1;
+    const friend = db.users.find(u => u.username === friendUsername);
+    return {
+      username: friend.username,
+      avatar: friend.avatar,
+      status: friend.status,
+      lastSeen: friend.lastSeen
+    };
+  });
+  
+  res.json({ success: true, friends });
+});
+
+// Add friend
+app.post("/add-friend", (req, res) => {
+  const { username, friendUsername } = req.body;
+  const db = readDB();
+  
+  if (username === friendUsername) {
+    return res.json({ success: false, message: "Kendinizi arkadaş olarak ekleyemezsiniz" });
+  }
+  
+  const friend = db.users.find(u => u.username === friendUsername);
+  if (!friend) return res.json({ success: false, message: "Kullanıcı bulunamadı" });
+  
+  const existingFriendship = db.friendships.find(f => 
+    (f.user1 === username && f.user2 === friendUsername) ||
+    (f.user1 === friendUsername && f.user2 === username)
+  );
+  
+  if (existingFriendship) {
+    return res.json({ success: false, message: "Zaten arkadaşsınız" });
+  }
+  
+  db.friendships.push({
+    user1: username,
+    user2: friendUsername,
+    createdAt: new Date().toISOString()
+  });
+  
+  writeDB(db);
+  res.json({ success: true, message: "Arkadaş eklendi" });
+});
+
+// Get user groups
+app.get("/groups/:username", (req, res) => {
+  const { username } = req.params;
+  const db = readDB();
+  
+  const userGroups = db.groups.filter(g => g.members.includes(username));
+  res.json({ success: true, groups: userGroups });
+});
+
+// Create group
+app.post("/create-group", (req, res) => {
+  const { groupName, creator, members } = req.body;
+  const db = readDB();
+  
+  const groupId = Date.now().toString();
+  const newGroup = {
+    id: groupId,
+    name: groupName,
+    creator: creator,
+    members: [creator, ...members],
+    avatar: `https://ui-avatars.com/api/?name=${groupName}&background=764ba2&color=fff`,
+    createdAt: new Date().toISOString()
+  };
+  
+  db.groups.push(newGroup);
+  writeDB(db);
+  res.json({ success: true, group: newGroup });
+});
+
+// Get messages for chat
+app.get("/messages/:chatType/:chatId", (req, res) => {
+  const { chatType, chatId } = req.params;
+  const db = readDB();
+  
+  let messages;
+  if (chatType === "friend") {
+    messages = db.messages.filter(m => m.chatId === chatId && m.type === "private");
+  } else {
+    messages = db.messages.filter(m => m.chatId === chatId && m.type === "group");
+  }
+  
+  res.json({ success: true, messages });
+});
+
+// Socket connections
+const connectedUsers = new Map();
+
+io.on("connection", (socket) => {
+  socket.on("user_connected", (username) => {
+    connectedUsers.set(socket.id, username);
+    socket.broadcast.emit("user_status", { username, status: "online" });
+  });
+  
+  socket.on("join_chat", (chatData) => {
+    socket.join(chatData.chatId);
+  });
+  
+  socket.on("private_message", (data) => {
+    const db = readDB();
+    const message = {
+      id: Date.now().toString(),
+      chatId: data.chatId,
+      sender: data.sender,
+      text: data.text,
+      type: "private",
+      timestamp: new Date().toISOString()
+    };
+    
+    db.messages.push(message);
+    writeDB(db);
+    
+    io.to(data.chatId).emit("new_message", message);
+  });
+  
+  socket.on("group_message", (data) => {
+    const db = readDB();
+    const message = {
+      id: Date.now().toString(),
+      chatId: data.chatId,
+      sender: data.sender,
+      text: data.text,
+      type: "group",
+      timestamp: new Date().toISOString()
+    };
+    
+    db.messages.push(message);
+    writeDB(db);
+    
+    io.to(data.chatId).emit("new_message", message);
+  });
+  
+  socket.on("disconnect", () => {
+    const username = connectedUsers.get(socket.id);
+    if (username) {
+      connectedUsers.delete(socket.id);
+      socket.broadcast.emit("user_status", { username, status: "offline" });
+    }
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+http.listen(PORT, "0.0.0.0", () => console.log("Sunucu açık: http://localhost:" + PORT));

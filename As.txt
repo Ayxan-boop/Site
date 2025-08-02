@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lite Chat - Giriş / Kayıt</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    
+    .container {
+      background: white;
+      border-radius: 20px;
+      padding: 40px 30px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+    
+    .logo {
+      font-size: 3rem;
+      margin-bottom: 10px;
+    }
+    
+    .app-title {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #333;
+      margin-bottom: 8px;
+    }
+    
+    .app-subtitle {
+      color: #666;
+      font-size: 0.9rem;
+      margin-bottom: 30px;
+    }
+    
+    .form-title {
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 25px;
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+      text-align: left;
+    }
+    
+    .form-label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+      color: #555;
+      font-size: 0.9rem;
+    }
+    
+    .form-input {
+      width: 100%;
+      padding: 15px;
+      border: 2px solid #e0e0e0;
+      border-radius: 12px;
+      font-size: 1rem;
+      transition: border-color 0.3s;
+      outline: none;
+    }
+    
+    .form-input:focus {
+      border-color: #667eea;
+    }
+    
+    .submit-btn {
+      width: 100%;
+      padding: 15px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s;
+      margin-bottom: 15px;
+    }
+    
+    .submit-btn:hover {
+      transform: translateY(-2px);
+    }
+    
+    .submit-btn:active {
+      transform: translateY(0);
+    }
+    
+    .toggle-btn {
+      background: none;
+      border: none;
+      color: #667eea;
+      font-size: 0.9rem;
+      cursor: pointer;
+      text-decoration: underline;
+      transition: color 0.3s;
+    }
+    
+    .toggle-btn:hover {
+      color: #764ba2;
+    }
+    
+    .error-message {
+      background: #ffebee;
+      color: #c62828;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    
+    .success-message {
+      background: #e8f5e8;
+      color: #2e7d32;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    
+    @media (max-width: 480px) {
+      .container {
+        padding: 30px 20px;
+        margin: 10px;
+      }
+      
+      .app-title {
+        font-size: 1.8rem;
+      }
+      
+      .form-title {
+        font-size: 1.3rem;
+      }
+    }
+    
+    .loading {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(255,255,255,.3);
+      border-radius: 50%;
+      border-top-color: #fff;
+      animation: spin 1s ease-in-out infinite;
+    }
+    
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="logo">💬</div>
+    <h1 class="app-title">Lite Chat</h1>
+    <p class="app-subtitle">Arkadaşlarınızla sohbet edin</p>
+    
+    <div class="error-message" id="errorMessage"></div>
+    <div class="success-message" id="successMessage"></div>
+    
+    <h2 class="form-title" id="formTitle">Kayıt Ol</h2>
+    
+    <form id="authForm">
+      <div class="form-group">
+        <label for="username" class="form-label">Kullanıcı Adı</label>
+        <input type="text" class="form-input" id="username" required minlength="3" maxlength="20">
+      </div>
+      
+      <div class="form-group">
+        <label for="password" class="form-label">Şifre</label>
+        <input type="password" class="form-input" id="password" required minlength="4">
+      </div>
+      
+      <button type="submit" class="submit-btn" id="submitBtn">
+        <span id="btnText">Kayıt Ol</span>
+        <span class="loading" id="loading" style="display: none;"></span>
+      </button>
+      
+      <button type="button" class="toggle-btn" onclick="toggleForm()" id="toggleText">
+        Zaten hesabın var mı? Giriş Yap
+      </button>
+    </form>
+  </div>
+
+  <script>
+    let isLogin = false;
+    
+    function showError(message) {
+      const errorDiv = document.getElementById("errorMessage");
+      errorDiv.textContent = message;
+      errorDiv.style.display = "block";
+      setTimeout(() => {
+        errorDiv.style.display = "none";
+      }, 5000);
+    }
+    
+    function showSuccess(message) {
+      const successDiv = document.getElementById("successMessage");
+      successDiv.textContent = message;
+      successDiv.style.display = "block";
+    }
+    
+    function setLoading(loading) {
+      const submitBtn = document.getElementById("submitBtn");
+      const btnText = document.getElementById("btnText");
+      const loadingSpinner = document.getElementById("loading");
+      
+      if (loading) {
+        submitBtn.disabled = true;
+        btnText.style.display = "none";
+        loadingSpinner.style.display = "inline-block";
+      } else {
+        submitBtn.disabled = false;
+        btnText.style.display = "inline";
+        loadingSpinner.style.display = "none";
+      }
+    }
+    
+    function toggleForm() {
+      isLogin = !isLogin;
+      document.getElementById("formTitle").textContent = isLogin ? "Giriş Yap" : "Kayıt Ol";
+      document.getElementById("btnText").textContent = isLogin ? "Giriş Yap" : "Kayıt Ol";
+      document.getElementById("toggleText").textContent = isLogin ? 
+        "Hesabın yok mu? Kayıt Ol" : "Zaten hesabın var mı? Giriş Yap";
+      
+      // Clear form
+      document.getElementById("username").value = "";
+      document.getElementById("password").value = "";
+      document.getElementById("errorMessage").style.display = "none";
+      document.getElementById("successMessage").style.display = "none";
+    }
+    
+    // Form submission
+    const form = document.getElementById("authForm");
+    form.addEventListener("submit", async function(e) {
+      e.preventDefault();
+      
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value.trim();
+      
+      if (!username || !password) {
+        showError("Tüm alanları doldurun");
+        return;
+      }
+      
+      if (username.length < 3) {
+        showError("Kullanıcı adı en az 3 karakter olmalı");
+        return;
+      }
+      
+      if (password.length < 4) {
+        showError("Şifre en az 4 karakter olmalı");
+        return;
+      }
+      
+      setLoading(true);
+      
+      try {
+        const route = isLogin ? "/login" : "/register";
+        const res = await fetch(route, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        
+        const data = await res.json();
+        
+        if (data.success) {
+          localStorage.setItem("username", username);
+          showSuccess(isLogin ? "Giriş başarılı!" : "Kayıt başarılı!");
+          
+          setTimeout(() => {
+            // Check if mobile device
+            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            window.location.href = isMobile ? "/chat_mobile.html" : "/chat.html";
+          }, 1500);
+        } else {
+          showError(data.message || "Bir hata oluştu");
+        }
+      } catch (error) {
+        showError("Bağlantı hatası");
+      } finally {
+        setLoading(false);
+      }
+    });
+    
+    // Auto-focus username field
+    document.getElementById("username").focus();
+  </script>
+</body>
+</html>
